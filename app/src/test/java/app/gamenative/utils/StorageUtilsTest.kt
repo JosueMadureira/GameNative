@@ -179,4 +179,25 @@ class StorageUtilsTest {
         assertFalse(StorageUtils.isPathOnVolume("/mnt/media_rw/B004", "/mnt/media_rw/B004-C89B/GameNative"))
         assertFalse(StorageUtils.isPathOnVolume("", "/mnt/media_rw/B004-C89B"))
     }
+
+    @Test
+    fun `resolveVolumeCandidates checks app files dir first then public GameNative root`() {
+        val root = File("/mnt/media_rw/C901-5FD2")
+        val candidates = StorageUtils.resolveVolumeCandidates(root, "app.gamenative")
+        assertEquals(
+            listOf(
+                File("/mnt/media_rw/C901-5FD2/Android/data/app.gamenative/files"),
+                File("/mnt/media_rw/C901-5FD2/GameNative"),
+            ),
+            candidates,
+        )
+    }
+
+    @Test
+    fun `isDirectoryWritable creates missing dir and cleans up probe file`() {
+        val target = File(tempFolder.root, "usb/GameNative")
+        assertTrue(StorageUtils.isDirectoryWritable(target))
+        assertTrue(target.isDirectory)
+        assertTrue(target.list().orEmpty().none { it.startsWith(".gamenative_write_probe_") })
+    }
 }

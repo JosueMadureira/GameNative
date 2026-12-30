@@ -320,6 +320,29 @@ object StorageUtils {
             .filter { isExternalInstallTarget(sm, it) }
     }
 
+    internal fun resolveVolumeCandidates(volumeDir: File, packageName: String): List<File> = listOf(
+        File(volumeDir, "Android/data/$packageName/files"),
+        File(volumeDir, PUBLIC_INSTALL_DIR_NAME),
+    )
+
+    /**
+     * Checks whether [dir] exists (or can be created) and accepts real POSIX file writes.
+     * On Android FUSE / Samsung One UI `/mnt/media_rw/` mounts, [File.canWrite] can be
+     * inaccurate, so we probe by creating and deleting a temporary file.
+     */
+    fun isDirectoryWritable(dir: File): Boolean {
+        if (!dir.isDirectory && !dir.mkdirs()) return false
+        val probe = File(dir, ".gamenative_write_probe_${System.nanoTime()}")
+        return try {
+            val created = probe.createNewFile()
+            if (created) probe.delete()
+            created
+        } catch (e: Exception) {
+            Timber.w(e, "Write probe failed for ${dir.absolutePath}")
+            false
+        }
+    }
+
     /**
      * Gets all app-specific external files directories, using StorageManager as a fallback
      * for cases where context.getExternalFilesDirs(null) might return null or incomplete results
@@ -342,8 +365,6 @@ object StorageUtils {
         if (sm != null) {
             try {
                 for (volume in sm.storageVolumes) {
-                    if (volume.state != Environment.MEDIA_MOUNTED) continue
-
                     val volumeDir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         volume.directory
                     } else {
@@ -354,12 +375,45 @@ object StorageUtils {
                         } catch (re: Exception) {
                             null
                         }
-                    } ?: continue
+                    }
 
-                    // The app-specific dedicated directory is /Android/data/<package_name>/files
-                    val appFilesDir = File(volumeDir, "Android/data/${context.packageName}/files")
-                    if (!result.contains(appFilesDir) && (appFilesDir.exists() || appFilesDir.mkdirs())) {
-                        result.add(appFilesDir)
+                    Timber.d(
+                        "StorageVolume uuid=%s state=%s primary=%b removable=%b emulated=%b dir=%s",
+                        volume.uuid,
+                        volume.state,
+                        volume.isPrimary,
+                        volume.isRemovable,
+                        volume.isEmulated,
+                        volumeDir?.absolutePath,
+                    )
+
+                    if (volume.state != Environment.MEDIA_MOUNTED) {
+                        continue
+                    }
+                    if (volumeDir == null) {
+                        Timber.w("Skipping mounted StorageVolume uuid=%s: directory is null", volume.uuid)
+                        continue
+                    }
+
+                    val candidates = resolveVolumeCandidates(volumeDir, context.packageName)
+                    if (candidates.any { result.contains(it) }) continue
+
+                    val added = candidates.firstOrNull { candidate ->
+                        val writable = isDirectoryWritable(candidate)
+                        if (!writable) {
+                            Timber.w("StorageVolume uuid=%s candidate not writable: %s", volume.uuid, candidate.absolutePath)
+                        }
+                        writable
+                    }
+                    if (added != null) {
+                        Timber.i("Discovered writable external storage candidate: %s", added.absolutePath)
+                        result.add(added)
+                    } else {
+                        Timber.w(
+                            "No writable POSIX directory found on StorageVolume uuid=%s (%s)",
+                            volume.uuid,
+                            volumeDir.absolutePath,
+                        )
                     }
                 }
             } catch (e: Exception) {

@@ -86,16 +86,23 @@ import app.gamenative.utils.LocaleHelper
 import app.gamenative.service.epic.EpicAuthManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Environment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.CoroutineScope
 import timber.log.Timber
 import app.gamenative.PluviaApp
 import app.gamenative.events.AndroidEvent
+import app.gamenative.ui.components.getPathFromTreeUri
 import app.gamenative.ui.screen.auth.EpicOAuthActivity
 import app.gamenative.ui.screen.auth.GOGOAuthActivity
 import app.gamenative.ui.screen.auth.AmazonOAuthActivity
 import app.gamenative.service.amazon.AmazonAuthManager
+import app.gamenative.utils.CustomGameScanner
 import app.gamenative.utils.PlatformOAuthHandlers
 import app.gamenative.utils.StorageUtils
 import app.gamenative.data.GameSource
@@ -688,16 +695,55 @@ fun SettingsGroupInterface(
 
         val ctx = LocalContext.current
         val sm = ctx.getSystemService(StorageManager::class.java)
+        val storageScope = rememberCoroutineScope()
+        val lifecycleOwner = LocalLifecycleOwner.current
+        var storageRefreshTick by remember { mutableIntStateOf(0) }
+        var hasAllFilesAccess by remember {
+            mutableStateOf(
+                BuildConfig.MODERN_ANDROID ||
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+                    Environment.isExternalStorageManager(),
+            )
+        }
+        var safStatusMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    hasAllFilesAccess = BuildConfig.MODERN_ANDROID ||
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+                        Environment.isExternalStorageManager()
+                    storageRefreshTick++
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
 
         // All writable install target volumes (SD / USB / adopted primary storage).
         // getExternalFilesDirs misses USB OTG on most devices, so StorageUtils also
-        // enumerates StorageManager.storageVolumes and synthesizes the per-app files dir.
+        // enumerates StorageManager.storageVolumes and probes both Android/data and public roots.
         // Runs off the composition thread because synthesizing the USB candidate
         // may need mkdirs() on first plug-in.
         val externalStorageFallbackLabel = stringResource(R.string.storage_external)
-        val dirs by produceState(initialValue = emptyList<File>(), ctx) {
+        val dirs by produceState(initialValue = emptyList<File>(), ctx, storageRefreshTick) {
             value = withContext(Dispatchers.IO) {
                 StorageUtils.getExternalInstallTargets(ctx)
+            }
+        }
+
+        val customConfiguredPath = PrefManager.externalStoragePath
+        val customPathWritable by produceState(initialValue = false, customConfiguredPath, dirs, storageRefreshTick) {
+            value = if (customConfiguredPath.isBlank()) {
+                false
+            } else {
+                withContext(Dispatchers.IO) {
+                    val matchesAutoVolume = dirs.any { dir ->
+                        dir.absolutePath == customConfiguredPath ||
+                            StorageUtils.publicInstallRoot(dir)?.absolutePath == customConfiguredPath
+                    }
+                    !matchesAutoVolume && StorageUtils.isDirectoryWritable(File(customConfiguredPath))
+                }
             }
         }
 
@@ -707,16 +753,66 @@ fun SettingsGroupInterface(
                 StorageUtils.findStorageVolume(sm, dir)?.getDescription(ctx) ?: externalStorageFallbackLabel
             }
         }
+        val hasAnyTarget = dirs.isNotEmpty() || customPathWritable
         var useExternalStorage by rememberSaveable { mutableStateOf(PrefManager.useExternalStorage) }
+
+        val externalFolderPickerLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocumentTree(),
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+
+            val persistFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching {
+                ctx.contentResolver.takePersistableUriPermission(uri, persistFlags)
+            }.onFailure { err ->
+                Timber.w(err, "Failed to persist SAF permission for $uri")
+            }
+            PrefManager.externalStorageTreeUri = uri.toString()
+
+            storageScope.launch {
+                val resolvedPath = getPathFromTreeUri(ctx, uri)
+                if (resolvedPath == null) {
+                    val msg = ctx.getString(R.string.settings_interface_external_storage_saf_unresolvable)
+                    safStatusMessage = msg
+                    SnackbarManager.show(msg)
+                    return@launch
+                }
+
+                val writable = withContext(Dispatchers.IO) {
+                    val dir = File(resolvedPath)
+                    StorageUtils.isDirectoryWritable(dir).also { ok ->
+                        if (ok) StorageUtils.ensureInstallRoot(dir)
+                    }
+                }
+
+                if (writable) {
+                    useExternalStorage = true
+                    PrefManager.useExternalStorage = true
+                    // Must be set after useExternalStorage because its setter clears externalStoragePath.
+                    PrefManager.externalStoragePath = resolvedPath
+                    safStatusMessage = ctx.getString(R.string.settings_interface_external_storage_saf_saved, resolvedPath)
+                    storageRefreshTick++
+                    SnackbarManager.show(safStatusMessage!!)
+                } else {
+                    Timber.w("SAF folder resolved to $resolvedPath but direct POSIX write probe failed")
+                    val msg = ctx.getString(R.string.settings_interface_external_storage_saf_blocked, resolvedPath)
+                    safStatusMessage = msg
+                    SnackbarManager.show(msg)
+                }
+            }
+        }
+
         SettingsSwitch(
             colors = settingsTileColorsAlt(),
-            enabled = dirs.isNotEmpty(),
+            enabled = hasAnyTarget,
             title = { Text(text = stringResource(R.string.settings_interface_external_storage_title)) },
             subtitle = {
-                if (dirs.isEmpty())
-                    Text(stringResource(R.string.settings_interface_no_external_storage))
-                else
-                    Text(stringResource(R.string.settings_interface_external_storage_subtitle))
+                when {
+                    !hasAnyTarget -> Text(stringResource(R.string.settings_interface_no_external_storage))
+                    customPathWritable && customConfiguredPath.isNotBlank() ->
+                        Text(stringResource(R.string.settings_interface_external_storage_custom_path, customConfiguredPath))
+                    else -> Text(stringResource(R.string.settings_interface_external_storage_subtitle))
+                }
             },
             state = useExternalStorage,
             onCheckedChange = {
@@ -724,10 +820,12 @@ fun SettingsGroupInterface(
                 PrefManager.useExternalStorage = it
                 if (it && dirs.isNotEmpty()) {
                     PrefManager.externalStoragePath = StorageUtils.preferredInstallRoot(dirs[0])
+                } else if (it && customPathWritable && customConfiguredPath.isNotBlank()) {
+                    PrefManager.externalStoragePath = customConfiguredPath
                 }
             },
         )
-        if (useExternalStorage) {
+        if (useExternalStorage && dirs.isNotEmpty()) {
             // Currently selected item
             var selectedIndex by rememberSaveable(dirs) {
                 mutableStateOf(
@@ -744,10 +842,30 @@ fun SettingsGroupInterface(
                 onItemSelected = { idx ->
                     selectedIndex = idx
                     PrefManager.externalStoragePath = StorageUtils.preferredInstallRoot(dirs[idx])
+                    storageRefreshTick++
                 },
                 colors = settingsTileColorsAlt(),
             )
         }
+        if (!BuildConfig.MODERN_ANDROID && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !hasAllFilesAccess) {
+            SettingsMenuLink(
+                colors = settingsTileColorsAlt(),
+                title = { Text(text = stringResource(R.string.settings_interface_external_storage_grant_access)) },
+                subtitle = { Text(text = stringResource(R.string.settings_interface_external_storage_grant_access_subtitle)) },
+                onClick = { CustomGameScanner.requestManageExternalStoragePermission(ctx) },
+            )
+        }
+        SettingsMenuLink(
+            colors = settingsTileColorsAlt(),
+            title = { Text(text = stringResource(R.string.settings_interface_external_storage_pick_folder)) },
+            subtitle = {
+                Text(
+                    text = safStatusMessage
+                        ?: stringResource(R.string.settings_interface_external_storage_pick_folder_subtitle),
+                )
+            },
+            onClick = { externalFolderPickerLauncher.launch(null) },
+        )
         // Steam download server selection
         SettingsMenuLink(
             colors = settingsTileColorsAlt(),

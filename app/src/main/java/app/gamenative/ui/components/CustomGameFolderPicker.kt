@@ -79,7 +79,7 @@ fun getPathFromTreeUri(context: Context, uri: Uri?): String? {
             EXTERNAL_STORAGE_AUTHORITY -> externalStoragePath(context, docId)
             DOWNLOADS_AUTHORITY -> downloadsPath(context, docId)
             // other providers have their own ids: use one only when it points at storage that exists.
-            else -> externalStoragePath(context, docId)?.takeIf { volumeExists(docId) }
+            else -> externalStoragePath(context, docId)?.takeIf { volumeExists(context, docId) }
         }
     } catch (e: Exception) {
         null
@@ -102,10 +102,12 @@ private fun externalStoragePath(context: Context, docId: String): String? {
     return if (path.isEmpty()) root else "$root/$path"
 }
 
-private fun volumeExists(docId: String): Boolean {
+private fun volumeExists(context: Context, docId: String): Boolean {
     if (!docId.contains(":")) return true
     val volumeId = docId.substringBefore(":")
-    return volumeId == "primary" || java.io.File("/storage/$volumeId").isDirectory
+    if (volumeId == "primary") return true
+    val resolvedRoot = resolveVolumeRoot(context, volumeId)
+    return java.io.File(resolvedRoot).isDirectory
 }
 
 /**

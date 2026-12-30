@@ -1761,6 +1761,14 @@
     <string name="settings_interface_no_external_storage">No external storage detected</string>
     <string name="settings_interface_external_storage_subtitle">Save games to external storage</string>
     <string name="settings_interface_storage_volume_title">Storage volume</string>
+    <string name="settings_interface_external_storage_pick_folder">Select external folder (SAF)</string>
+    <string name="settings_interface_external_storage_pick_folder_subtitle">Manually pick a folder on an SD card or USB SSD</string>
+    <string name="settings_interface_external_storage_saf_saved">External folder configured: %1$s</string>
+    <string name="settings_interface_external_storage_saf_blocked">SAF permission saved, but Android/One UI blocks direct file writes to %1$s. Wine/Proton and downloads require direct filesystem access.</string>
+    <string name="settings_interface_external_storage_saf_unresolvable">SAF permission saved, but a direct filesystem path could not be resolved for the selected folder.</string>
+    <string name="settings_interface_external_storage_grant_access">Grant all files access</string>
+    <string name="settings_interface_external_storage_grant_access_subtitle">Required on Android 11+ to write directly to external SD/USB volumes</string>
+    <string name="settings_interface_external_storage_custom_path">Custom folder: %1$s</string>
     <string name="settings_interface_download_server_title">Steam Download Server</string>
     <string name="settings_interface_restart_required_title">Restart Required</string>
 

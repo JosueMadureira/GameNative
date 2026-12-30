@@ -1901,6 +1901,13 @@ object PrefManager {
             setPref(EXTERNAL_STORAGE_PATH, value)
         }
 
+    private val EXTERNAL_STORAGE_TREE_URI = stringPreferencesKey("external_storage_tree_uri")
+    var externalStorageTreeUri: String
+        get() = getPref(EXTERNAL_STORAGE_TREE_URI, "")
+        set(value) {
+            setPref(EXTERNAL_STORAGE_TREE_URI, value)
+        }
+
     private val FRONTEND_SYNC_DIR_STEAM = stringPreferencesKey("frontend_sync_dir_steam")
     private val FRONTEND_SYNC_DIR_EPIC = stringPreferencesKey("frontend_sync_dir_epic")
     private val FRONTEND_SYNC_DIR_GOG = stringPreferencesKey("frontend_sync_dir_gog")
