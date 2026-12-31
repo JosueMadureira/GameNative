@@ -1908,6 +1908,54 @@ object PrefManager {
             setPref(EXTERNAL_STORAGE_TREE_URI, value)
         }
 
+    private val CUSTOM_AI_ENABLED = booleanPreferencesKey("custom_ai_enabled")
+    var customAiEnabled: Boolean
+        get() = getPref(CUSTOM_AI_ENABLED, false)
+        set(value) {
+            setPref(CUSTOM_AI_ENABLED, value)
+        }
+
+    private val CUSTOM_AI_PROVIDER = stringPreferencesKey("custom_ai_provider")
+    var customAiProvider: String
+        get() = getPref(CUSTOM_AI_PROVIDER, "gemini")
+        set(value) {
+            setPref(CUSTOM_AI_PROVIDER, value)
+        }
+
+    private val CUSTOM_AI_KEY_GEMINI = stringPreferencesKey("custom_ai_key_gemini")
+    private val CUSTOM_AI_KEY_OPENAI = stringPreferencesKey("custom_ai_key_openai")
+    private val CUSTOM_AI_KEY_DEEPSEEK = stringPreferencesKey("custom_ai_key_deepseek")
+    private val CUSTOM_AI_KEY_ANTHROPIC = stringPreferencesKey("custom_ai_key_anthropic")
+
+    private val CUSTOM_AI_MODEL_GEMINI = stringPreferencesKey("custom_ai_model_gemini")
+    private val CUSTOM_AI_MODEL_OPENAI = stringPreferencesKey("custom_ai_model_openai")
+    private val CUSTOM_AI_MODEL_DEEPSEEK = stringPreferencesKey("custom_ai_model_deepseek")
+    private val CUSTOM_AI_MODEL_ANTHROPIC = stringPreferencesKey("custom_ai_model_anthropic")
+
+    private fun customAiKeyPref(providerId: String) = when (providerId.lowercase()) {
+        "openai" -> CUSTOM_AI_KEY_OPENAI
+        "deepseek" -> CUSTOM_AI_KEY_DEEPSEEK
+        "anthropic" -> CUSTOM_AI_KEY_ANTHROPIC
+        else -> CUSTOM_AI_KEY_GEMINI
+    }
+
+    private fun customAiModelPref(providerId: String) = when (providerId.lowercase()) {
+        "openai" -> CUSTOM_AI_MODEL_OPENAI
+        "deepseek" -> CUSTOM_AI_MODEL_DEEPSEEK
+        "anthropic" -> CUSTOM_AI_MODEL_ANTHROPIC
+        else -> CUSTOM_AI_MODEL_GEMINI
+    }
+
+    fun getCustomAiApiKey(providerId: String): String = getPref(customAiKeyPref(providerId), "")
+    fun setCustomAiApiKey(providerId: String, value: String) {
+        setPref(customAiKeyPref(providerId), value.trim())
+    }
+
+    fun getCustomAiModel(providerId: String): String = getPref(customAiModelPref(providerId), "")
+    fun setCustomAiModel(providerId: String, value: String) {
+        setPref(customAiModelPref(providerId), value.trim())
+    }
+
     private val FRONTEND_SYNC_DIR_STEAM = stringPreferencesKey("frontend_sync_dir_steam")
     private val FRONTEND_SYNC_DIR_EPIC = stringPreferencesKey("frontend_sync_dir_epic")
     private val FRONTEND_SYNC_DIR_GOG = stringPreferencesKey("frontend_sync_dir_gog")

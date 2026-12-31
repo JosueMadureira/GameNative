@@ -1769,6 +1769,24 @@
     <string name="settings_interface_external_storage_grant_access">Grant all files access</string>
     <string name="settings_interface_external_storage_grant_access_subtitle">Required on Android 11+ to write directly to external SD/USB volumes</string>
     <string name="settings_interface_external_storage_custom_path">Custom folder: %1$s</string>
+    <string name="settings_custom_ai_title">AI Assistant (Own API)</string>
+    <string name="settings_custom_ai_enable_title">Use own AI API (BYOK)</string>
+    <string name="settings_custom_ai_enable_subtitle">Connect your own key for Gemini, OpenAI, DeepSeek or Anthropic</string>
+    <string name="settings_custom_ai_provider_title">AI provider</string>
+    <string name="settings_custom_ai_api_key_title">API key</string>
+    <string name="settings_custom_ai_api_key_dialog_title">%1$s API key</string>
+    <string name="settings_custom_ai_key_configured">Configured</string>
+    <string name="settings_custom_ai_key_not_configured">Not configured</string>
+    <string name="settings_custom_ai_key_saved">%1$s API key saved</string>
+    <string name="settings_custom_ai_missing_key">Configure your %1$s API key first</string>
+    <string name="settings_custom_ai_key_local_note">Stored locally on this device and sent only to the selected provider.</string>
+    <string name="settings_custom_ai_model_title">Model</string>
+    <string name="settings_custom_ai_model_dialog_title">%1$s model</string>
+    <string name="settings_custom_ai_ask_title">Test / Ask AI</string>
+    <string name="settings_custom_ai_ask_subtitle">Send a quick question to %1$s with your device info</string>
+    <string name="settings_custom_ai_prompt_hint">Ask about a game or setting...</string>
+    <string name="settings_custom_ai_loading">Waiting for response...</string>
+    <string name="settings_custom_ai_send">Send</string>
     <string name="settings_interface_download_server_title">Steam Download Server</string>
     <string name="settings_interface_restart_required_title">Restart Required</string>
 

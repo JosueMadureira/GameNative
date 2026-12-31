@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Info
@@ -202,6 +203,15 @@ private fun SettingsScreenContent(
                         onAppTheme = onAppTheme,
                         onPaletteStyle = onPaletteStyle,
                     )
+                }
+
+                // Custom AI (BYOK) section
+                SettingsSection(
+                    title = stringResource(R.string.settings_custom_ai_title),
+                    icon = Icons.Default.AutoAwesome,
+                    iconTint = PluviaTheme.colors.accentPurple,
+                ) {
+                    SettingsGroupCustomAi()
                 }
 
                 // Info section
