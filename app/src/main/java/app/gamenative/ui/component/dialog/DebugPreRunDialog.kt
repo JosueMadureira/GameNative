@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.gamenative.R
+import app.gamenative.ai.CustomAiReportHelper
 import app.gamenative.api.SupportApi
 import app.gamenative.billing.Membership
 import app.gamenative.ui.component.RingButton
@@ -83,21 +84,36 @@ fun DebugPreRunDialog(
                                 .align(Alignment.Start)
                                 .padding(bottom = 8.dp),
                         )
-                        val planLine = when {
-                            Membership.aiTrialUsed() -> R.string.debug_prerun_message_2
-                            !Membership.aiTrialOffered() -> null
-                            appChat == true -> R.string.debug_prerun_message_2_app
-                            else -> R.string.debug_trial_note
-                        }
-                        planLine?.let {
+                        val usingCustomAi = CustomAiReportHelper.isReady()
+                        if (usingCustomAi) {
                             Text(
-                                text = stringResource(it),
+                                text = stringResource(
+                                    R.string.debug_prerun_custom_ai_active,
+                                    CustomAiReportHelper.activeProvider().displayName,
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
                                     .align(Alignment.Start)
                                     .padding(bottom = 8.dp),
                             )
+                        } else {
+                            val planLine = when {
+                                Membership.aiTrialUsed() -> R.string.debug_prerun_message_2
+                                !Membership.aiTrialOffered() -> null
+                                appChat == true -> R.string.debug_prerun_message_2_app
+                                else -> R.string.debug_trial_note
+                            }
+                            planLine?.let {
+                                Text(
+                                    text = stringResource(it),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .align(Alignment.Start)
+                                        .padding(bottom = 8.dp),
+                                )
+                            }
                         }
                         Text(
                             text = stringResource(R.string.debug_prerun_message_3),

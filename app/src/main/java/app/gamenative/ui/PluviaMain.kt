@@ -102,11 +102,13 @@ import app.gamenative.service.gog.GOGService
 import app.gamenative.api.AccountApi
 import app.gamenative.billing.Membership
 import app.gamenative.billing.PlayBilling
+import app.gamenative.ai.CustomAiReportHelper
 import app.gamenative.api.DebugReportApi
 import app.gamenative.api.SupportApi
 import app.gamenative.ui.component.dialog.AccountSignInDialog
 import app.gamenative.ui.component.dialog.OptimizeCardHost
 import app.gamenative.ui.component.dialog.ContainerConfigDialog
+import app.gamenative.ui.component.dialog.CustomAiReportResultDialog
 import app.gamenative.ui.component.dialog.DebugPreRunDialog
 import app.gamenative.ui.component.dialog.DebugReportDialog
 import app.gamenative.ui.component.dialog.DebugReportSignInBenefits
@@ -1925,9 +1927,45 @@ fun PluviaMain(
                 }
             }
 
+            var customAiResultVisible by remember { mutableStateOf(false) }
+            var customAiResultTitle by remember { mutableStateOf("") }
+            var customAiResultReply by remember { mutableStateOf("") }
+            var customAiResultContext by remember { mutableStateOf("") }
+
             val submitDebugReport: () -> Unit = submit@{
                 val current = debugReportState
                 if (current.reportDir.isEmpty()) return@submit
+                if (CustomAiReportHelper.isReady()) {
+                    val provider = CustomAiReportHelper.activeProvider()
+                    val model = CustomAiReportHelper.activeModel(provider)
+                    debugReportState = current.copy(visible = true, phase = DebugReportDialogState.PHASE_SENDING)
+                    scope.launch {
+                        val prompt = CustomAiReportHelper.buildReportPrompt(
+                            reportDir = File(current.reportDir),
+                            issueText = current.issueText,
+                            gameName = current.gameName,
+                            deviceName = current.deviceName,
+                        )
+                        val result = CustomAiReportHelper.analyzeReport(prompt)
+                        result
+                            .onSuccess { reply ->
+                                debugReportState = debugReportState.copy(visible = false)
+                                SteamService.keepAlive = false
+                                customAiResultTitle = "${provider.displayName} · ${current.gameName.ifBlank { model }}"
+                                customAiResultContext = prompt
+                                customAiResultReply = reply
+                                customAiResultVisible = true
+                            }
+                            .onFailure { err ->
+                                debugReportState = debugReportState.copy(
+                                    visible = true,
+                                    phase = DebugReportDialogState.PHASE_COMPOSE,
+                                )
+                                SnackbarManager.show("${provider.displayName}: ${err.message ?: err.javaClass.simpleName}")
+                            }
+                    }
+                    return@submit
+                }
                 if (SupportApi.available.value == false) {
                     submitViaDiscord()
                     return@submit
@@ -2056,19 +2094,23 @@ fun PluviaMain(
             DebugReportDialog(
                 state = debugReportState,
                 hasDiscordToken = discordTokenPresent,
-                appChatEnabled = SupportApi.available.value != false,
-                accountSignedIn = PrefManager.gameNativeSignedIn.value,
+                appChatEnabled = SupportApi.available.value != false || CustomAiReportHelper.isReady(),
+                accountSignedIn = PrefManager.gameNativeSignedIn.value || CustomAiReportHelper.isReady(),
                 useDiscord = debugReportUseDiscord,
                 sendProgress = SupportReportSubmitter.progress.value,
                 onStateChange = { debugReportState = it },
                 onSend = {
-                    val usesApp = debugReportUsesApp(
-                        appChatEnabled = SupportApi.available.value != false,
-                        accountSignedIn = PrefManager.gameNativeSignedIn.value,
-                        hasDiscordToken = discordTokenPresent,
-                        useDiscord = debugReportUseDiscord,
-                    )
-                    if (usesApp) submitDebugReport() else submitViaDiscord()
+                    if (CustomAiReportHelper.isReady()) {
+                        submitDebugReport()
+                    } else {
+                        val usesApp = debugReportUsesApp(
+                            appChatEnabled = SupportApi.available.value != false,
+                            accountSignedIn = PrefManager.gameNativeSignedIn.value,
+                            hasDiscordToken = discordTokenPresent,
+                            useDiscord = debugReportUseDiscord,
+                        )
+                        if (usesApp) submitDebugReport() else submitViaDiscord()
+                    }
                 },
                 onShare = shareDebugLog,
                 onConnectDiscord = openDiscordConnect,
@@ -2089,6 +2131,14 @@ fun PluviaMain(
                         SteamService.keepAlive = false
                     }
                 },
+            )
+
+            CustomAiReportResultDialog(
+                visible = customAiResultVisible,
+                title = customAiResultTitle,
+                initialReply = customAiResultReply,
+                contextPrompt = customAiResultContext,
+                onDismiss = { customAiResultVisible = false },
             )
 
             AccountSignInDialog(

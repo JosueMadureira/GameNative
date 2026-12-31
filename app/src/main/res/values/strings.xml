@@ -1787,6 +1787,9 @@
     <string name="settings_custom_ai_prompt_hint">Ask about a game or setting...</string>
     <string name="settings_custom_ai_loading">Waiting for response...</string>
     <string name="settings_custom_ai_send">Send</string>
+    <string name="settings_custom_ai_copy">Copy</string>
+    <string name="settings_custom_ai_copied">Analysis copied</string>
+    <string name="debug_prerun_custom_ai_active">Using your own AI API (%1$s) for report analysis.</string>
     <string name="settings_interface_download_server_title">Steam Download Server</string>
     <string name="settings_interface_restart_required_title">Restart Required</string>
 
